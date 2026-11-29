@@ -9,3 +9,4 @@
 __pycache__/
 data/
 muestras/
+supabase/reloj.listo.sql

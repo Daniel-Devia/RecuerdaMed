@@ -1,6 +1,6 @@
 {
-  "name": "RecuerdaMed",
-  "short_name": "RecuerdaMed",
+  "name": "RecuerdaDoc",
+  "short_name": "RecuerdaDoc",
   "description": "Recordatorios para tomar tus medicamentos",
   "start_url": "/",
   "scope": "/",

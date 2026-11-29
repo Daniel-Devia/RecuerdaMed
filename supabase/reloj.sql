@@ -1,4 +1,4 @@
--- RecuerdaMed · reloj de recordatorios en Supabase
+-- RecuerdaDoc · reloj de recordatorios en Supabase
 -- Pégalo en Supabase → SQL Editor y ejecútalo UNA vez, después de desplegar la app en Vercel.
 -- Antes, reemplaza:
 --   TU-APP.vercel.app  → la dirección de tu app en Vercel

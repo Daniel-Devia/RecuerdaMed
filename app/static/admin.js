@@ -157,7 +157,7 @@ $("#f-new").addEventListener("submit", (e) => {
 function showAccess(name, url) {
   $("#ab-name").textContent = name;
   $("#ab-url").value = url;
-  const text = `Hola ${name}, este es tu acceso a RecuerdaMed para recibir los recordatorios de tus medicamentos. Ábrelo en tu celular: ${url}`;
+  const text = `Hola ${name}, este es tu acceso a RecuerdaDoc para recibir los recordatorios de tus medicamentos. Ábrelo en tu celular: ${url}`;
   $("#ab-wa").href = `https://wa.me/?text=${encodeURIComponent(text)}`;
   $("#access-box").hidden = false;
   $("#access-box").scrollIntoView({ behavior: "smooth", block: "center" });

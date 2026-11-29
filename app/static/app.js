@@ -167,7 +167,7 @@ async function refreshNotifCard() {
     $("#notif-text").innerHTML =
       "En iPhone, los avisos solo funcionan si instalas la app: toca <strong>Compartir</strong> " +
       "(el cuadrado con la flecha ⬆️) y luego <strong>Añadir a pantalla de inicio</strong>. " +
-      "Después abre RecuerdaMed desde ese ícono.";
+      "Después abre RecuerdaDoc desde ese ícono.";
     return;
   }
   if (!pushSupported) {
@@ -557,10 +557,10 @@ function renderCuidar() {
 $("#btn-invite").addEventListener("click", (e) => busy(e.currentTarget, async () => {
   const { url } = await api("/api/invitacion", { method: "POST" });
   $("#invite-url").value = url;
-  const text = `Hola, quiero que seas mi cuidador en RecuerdaMed. Si olvido tomar mi medicamento, te llegará un aviso. Abre este enlace: ${url}`;
+  const text = `Hola, quiero que seas mi cuidador en RecuerdaDoc. Si olvido tomar mi medicamento, te llegará un aviso. Abre este enlace: ${url}`;
   $("#btn-wa").href = `https://wa.me/?text=${encodeURIComponent(text)}`;
   $("#btn-share").onclick = async () => {
-    if (navigator.share) { try { await navigator.share({ title: "RecuerdaMed", text }); } catch (_) {} }
+    if (navigator.share) { try { await navigator.share({ title: "RecuerdaDoc", text }); } catch (_) {} }
     else { await navigator.clipboard.writeText(url).catch(() => {}); toast("Enlace copiado"); }
   };
   $("#invite-box").hidden = false;

@@ -1,4 +1,4 @@
-"""RecuerdaMed web: API + app instalable (PWA) con notificaciones push."""
+"""RecuerdaDoc web: API + app instalable (PWA) con notificaciones push."""
 from __future__ import annotations
 
 import hmac
@@ -77,7 +77,7 @@ async def lifespan(app: FastAPI):
         scheduler.shutdown(wait=False)
 
 
-app = FastAPI(title="RecuerdaMed", lifespan=lifespan)
+app = FastAPI(title="RecuerdaDoc", lifespan=lifespan)
 
 
 # ---------------------------------------------------------------- dependencias

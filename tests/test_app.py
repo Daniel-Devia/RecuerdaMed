@@ -214,7 +214,7 @@ def test_delete_account(db, client):
 
 
 def test_frontend_served(client):
-    assert "RecuerdaMed" in client.get("/").text
+    assert "RecuerdaDoc" in client.get("/").text
     assert client.get("/sw.js").headers["content-type"].startswith("text/javascript")
     assert client.get("/manifest.webmanifest").status_code == 200
     assert client.get("/static/icons/icon-192.png").status_code == 200

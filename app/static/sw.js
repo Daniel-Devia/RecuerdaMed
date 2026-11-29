@@ -1,5 +1,5 @@
-// Service worker de RecuerdaMed: recibe las notificaciones push aunque la app esté cerrada.
-const CACHE = "recuerdamed-v4";
+// Service worker de RecuerdaDoc: recibe las notificaciones push aunque la app esté cerrada.
+const CACHE = "recuerdadoc-v5";
 const SHELL = ["/", "/static/app.css", "/static/app.js", "/static/alarm.js", "/static/guard.js", "/static/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -31,7 +31,7 @@ self.addEventListener("fetch", (e) => {
 
 self.addEventListener("push", (e) => {
   let data = {};
-  try { data = e.data ? e.data.json() : {}; } catch (_) { data = { title: "RecuerdaMed", body: e.data && e.data.text() }; }
+  try { data = e.data ? e.data.json() : {}; } catch (_) { data = { title: "RecuerdaDoc", body: e.data && e.data.text() }; }
   const options = {
     body: data.body || "",
     tag: data.tag,
@@ -45,7 +45,7 @@ self.addEventListener("push", (e) => {
     silent: false,
   };
   e.waitUntil(
-    self.registration.showNotification(data.title || "RecuerdaMed", options).then(() =>
+    self.registration.showNotification(data.title || "RecuerdaDoc", options).then(() =>
       self.clients.matchAll({ type: "window" }).then((cs) => cs.forEach((c) => c.postMessage({ type: "refresh" })))
     )
   );

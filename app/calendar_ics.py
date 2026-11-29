@@ -14,7 +14,7 @@ from typing import Iterable, List, Optional
 
 from app.models import Medication, utcnow
 
-PRODID = "-//RecuerdaMed//Recordatorios//ES"
+PRODID = "-//RecuerdaDoc//Recordatorios//ES"
 
 
 def meds_signature(meds: Iterable[Medication]) -> str:
@@ -54,10 +54,10 @@ def build_ics(meds: Iterable[Medication], app_url: str, now: datetime | None = N
     stamp = (now or utcnow()).strftime("%Y%m%dT%H%M%SZ")
     lines: List[str] = [
         "BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:{PRODID}", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
-        "X-WR-CALNAME:RecuerdaMed", "X-WR-CALDESC:Recordatorios de medicamentos",
+        "X-WR-CALNAME:RecuerdaDoc", "X-WR-CALDESC:Recordatorios de medicamentos",
     ]
     for med in meds:
-        desc = (f"{med.notes}\n\n" if med.notes else "") + f"Confirma la toma en RecuerdaMed: {app_url}"
+        desc = (f"{med.notes}\n\n" if med.notes else "") + f"Confirma la toma en RecuerdaDoc: {app_url}"
         for hhmm in med.times:
             hh, mm = hhmm.split(":")
             rrule = "RRULE:FREQ=DAILY"

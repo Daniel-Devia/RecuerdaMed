@@ -1,4 +1,4 @@
-# RecuerdaMed 💊
+# RecuerdaDoc 💊
 
 App web instalable (PWA) que **avisa con notificaciones en el celular** cuando toca tomar cada medicamento. Es gratis: no usa WhatsApp, SMS, llamadas ni APIs de pago. Las notificaciones las entrega el propio navegador con el estándar Web Push.
 
@@ -104,7 +104,7 @@ La app activa **RLS** en todas sus tablas: nadie puede leerlas con la API públi
 
 ### Notas
 - Supabase gratis pausa los proyectos con una semana de inactividad. El reloj cada minuto cuenta como actividad, pero no hay garantía oficial: el plan de pago la elimina.
-- Hasta donde sabemos, el plan gratuito de Vercel es para uso personal y no comercial. Revísalo si RecuerdaMed va a ser un negocio.
+- Hasta donde sabemos, el plan gratuito de Vercel es para uso personal y no comercial. Revísalo si RecuerdaDoc va a ser un negocio.
 - Los usuarios que creaste en tu Mac (`data/recuerdamed.db`) **no se copian solos** a Supabase.
 
 ## Alternativa: tu propio servidor 24/7
