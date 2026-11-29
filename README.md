@@ -140,7 +140,7 @@ Evita los planes gratuitos que "duermen" la app cuando no hay visitas: mientras 
 | `app/push.py` | Envío Web Push y claves VAPID (se generan solas en `data/`) |
 | `app/scheduling.py` | Horarios, zonas horarias y generación de tomas |
 | `app/models.py` | Personas, suscripciones, medicamentos y tomas |
-| `api/index.py`, `vercel.json` | Entrada y configuración para Vercel |
+| `vercel.json` | Configuración de Vercel (detecta la app FastAPI en `app/main.py`) |
 | `supabase/reloj.sql` | Reloj de recordatorios (pg_cron) para Supabase |
 | `scripts/generar_claves.py` | Genera las claves de producción en `.env.produccion` |
 | `app/static/admin.*` | Panel de administración |
