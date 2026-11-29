@@ -6,8 +6,8 @@
   <title>RecuerdaDoc · Admin</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="/static/icons/icon-192.png">
-  <link rel="stylesheet" href="/static/app.css">
-  <link rel="stylesheet" href="/static/admin.css">
+  <link rel="stylesheet" href="/static/app.css?v=7">
+  <link rel="stylesheet" href="/static/admin.css?v=7">
 </head>
 <body class="admin">
   <header class="topbar">
@@ -67,7 +67,7 @@
       <div class="table-wrap">
         <table class="users">
           <thead>
-            <tr><th>Nombre</th><th>Medicamentos</th><th>Avisos</th><th>Cuidador</th><th>Seguro (calendario)</th><th>Tomas 7 días</th><th></th></tr>
+            <tr><th>Nombre</th><th>Medicamentos</th><th>Avisos</th><th>Familiares</th><th>Seguro (calendario)</th><th>Tomas 7 días</th><th></th></tr>
           </thead>
           <tbody id="t-users"></tbody>
         </table>
@@ -84,8 +84,9 @@
       <div class="grid2">
         <div class="card">
           <h2>Cuenta</h2>
-          <label for="u-cg">Cuidador</label>
-          <select id="u-cg"></select>
+          <label>Familiares que la acompañan</label>
+          <ul id="u-cgs" class="list plain"></ul>
+          <select id="u-cg" aria-label="Agregar un familiar"></select>
           <label class="check"><input type="checkbox" id="u-paused"><span>Recordatorios en pausa</span></label>
           <div class="row">
             <button id="u-save" class="btn primary">Guardar</button>
@@ -135,6 +136,6 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <script src="/static/admin.js" defer></script>
+  <script src="/static/admin.js?v=7" defer></script>
 </body>
 </html>

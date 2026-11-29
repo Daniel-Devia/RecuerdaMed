@@ -24,11 +24,12 @@ from sqlalchemy import select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app import push, reminders  # noqa: E402
-from app.accounts import delete_person, hash_token  # noqa: E402
+from app.accounts import (access_url, caregivers_of, delete_person, hash_token, is_caregiver, link, new_token,  # noqa: E402
+                          patients_of, unlink)
 from app.calendar_ics import build_ics, calendar_status, meds_signature  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db import SessionLocal, init_db, is_serverless  # noqa: E402
-from app.models import Dose, DoseStatus, Medication, Person, PushSubscription, utcnow  # noqa: E402
+from app.models import Dose, DoseStatus, Invite, Medication, Person, PushSubscription, utcnow  # noqa: E402
 from app.scheduling import create_medication, day_bounds_utc, fmt_time, local_today, utc_to_local_str  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -107,7 +108,7 @@ def _target(db: Session, me: Person, patient_id: Optional[int]) -> Person:
     if not patient_id or patient_id == me.id:
         return me
     patient = db.get(Person, patient_id)
-    if not patient or patient.caregiver_id != me.id:
+    if not patient or not is_caregiver(db, me, patient):
         raise HTTPException(403, "No eres cuidador de esta persona")
     return patient
 
@@ -162,12 +163,27 @@ class CodeIn(BaseModel):
 
 # ---------------------------------------------------------------- cuenta
 
+def _today_summary(db: Session, p: Person) -> dict:
+    start, end = day_bounds_utc(p, local_today(p))
+    doses = db.scalars(select(Dose).where(Dose.patient_id == p.id, Dose.scheduled_at >= start, Dose.scheduled_at < end)).all()
+    now = utcnow()
+    return {
+        "total": len(doses),
+        "taken": sum(d.status == DoseStatus.taken for d in doses),
+        "missed": sum(d.status == DoseStatus.missed for d in doses),
+        "waiting": sum(d.status in (DoseStatus.notified, DoseStatus.confirming) for d in doses),
+        "upcoming": sum(d.status == DoseStatus.pending and d.scheduled_at > now for d in doses),
+    }
+
+
 def _me_out(db: Session, me: Person) -> dict:
-    patients = db.scalars(select(Person).where(Person.caregiver_id == me.id).order_by(Person.name)).all()
     return {
         "id": me.id, "name": me.name, "timezone": me.timezone, "paused": me.paused,
-        "caregiver": {"name": me.caregiver.name} if me.caregiver else None,
-        "patients": [{"id": p.id, "name": p.name} for p in patients],
+        "needs_accept": bool(me.needs_accept),
+        "prepared_by": me.prepared_by.name if me.prepared_by else None,
+        "caregivers": [{"id": c.id, "name": c.name} for c in caregivers_of(db, me)],
+        "patients": [{"id": p.id, "name": p.name, "needs_accept": bool(p.needs_accept), "devices": len(p.subscriptions),
+                      "today": _today_summary(db, p)} for p in patients_of(db, me)],
         "devices": len(me.subscriptions),
         "vapid_public_key": push.vapid_keys()[1],
     }
@@ -178,7 +194,8 @@ def registro(data: RegistroIn, db: Session = Depends(get_db)):
     if not data.consent:
         raise HTTPException(400, "Se necesita tu autorización para guardar tus datos de salud")
     token = secrets.token_urlsafe(32)
-    me = Person(token_hash=_hash(token), name=data.name.strip(), timezone=_valid_tz(data.timezone), consent_at=utcnow())
+    me = Person(token_hash=_hash(token), name=data.name.strip(), timezone=_valid_tz(data.timezone), consent_at=utcnow(),
+                needs_accept=False)
     db.add(me)
     db.flush()
     if data.invite:
@@ -381,7 +398,7 @@ def calendar_file(request: Request, p: int, t: str = "", db: Session = Depends(g
     db.commit()
     ics = build_ics(meds, str(request.base_url).rstrip("/"))
     return Response(content=ics, media_type="text/calendar; charset=utf-8",
-                    headers={"Content-Disposition": 'attachment; filename="recuerdamed.ics"',
+                    headers={"Content-Disposition": 'attachment; filename="recuerdadoc.ics"',
                              "Cache-Control": "no-store"})
 
 
@@ -409,21 +426,34 @@ def health(db: Session = Depends(get_db)):
     return {"ok": minutes is not None and minutes <= 3, "minutes_since_last_tick": minutes}
 
 
-# ---------------------------------------------------------------- cuidador
+# ---------------------------------------------------------------- familia: acompañar y ser acompañado
+
+INVITE_DAYS = 7
+
 
 def _accept_invite(db: Session, caregiver: Person, code: str) -> Person:
-    patient = db.scalar(select(Person).where(Person.invite_code == code.strip()))
-    if not patient or patient.id == caregiver.id:
-        raise HTTPException(404, "Invitación no válida o ya usada")
-    patient.caregiver_id, patient.invite_code = caregiver.id, None
-    return patient
+    inv = db.get(Invite, code.strip())
+    if not inv or inv.expires_at < utcnow():
+        raise HTTPException(404, "La invitación no es válida o ya caducó. Pide un enlace nuevo.")
+    if inv.patient_id == caregiver.id:
+        raise HTTPException(400, "Este enlace es para que otras personas te acompañen.")
+    link(db, inv.patient, caregiver)
+    inv.uses += 1
+    return inv.patient
 
 
 @app.post("/api/invitacion")
-def invite(request: Request, me: Person = Depends(current_person), db: Session = Depends(get_db)):
-    me.invite_code = secrets.token_urlsafe(9)
+def invite(request: Request, patient_id: Optional[int] = None, me: Person = Depends(current_person),
+           db: Session = Depends(get_db)):
+    """Enlace para que familiares acompañen a `patient_id` (o a mí). Sirve para varios familiares
+    durante 7 días: se puede enviar al grupo de WhatsApp de la familia."""
+    who = _target(db, me, patient_id)
+    inv = Invite(code=secrets.token_urlsafe(9), patient_id=who.id, created_by_id=me.id,
+                 expires_at=utcnow() + timedelta(days=INVITE_DAYS))
+    db.add(inv)
     db.commit()
-    return {"code": me.invite_code, "url": f"{str(request.base_url).rstrip('/')}/?cuidar={me.invite_code}"}
+    return {"code": inv.code, "days": INVITE_DAYS, "patient": who.name,
+            "url": f"{str(request.base_url).rstrip('/')}/?acompanar={inv.code}"}
 
 
 @app.post("/api/invitacion/aceptar")
@@ -433,11 +463,67 @@ def invite_accept(data: CodeIn, me: Person = Depends(current_person), db: Sessio
     return {"patient": {"id": patient.id, "name": patient.name}}
 
 
-@app.delete("/api/cuidador")
-def remove_caregiver(me: Person = Depends(current_person), db: Session = Depends(get_db)):
-    me.caregiver_id = None
-    db.commit()
+@app.delete("/api/cuidador/{caregiver_id}")
+def remove_caregiver(caregiver_id: int, me: Person = Depends(current_person), db: Session = Depends(get_db)):
+    """El paciente deja de compartir sus tomas con ese familiar."""
+    cg = db.get(Person, caregiver_id)
+    if cg:
+        unlink(db, me, cg)
+        db.commit()
     return {"ok": True}
+
+
+class NewPatientIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    timezone: Optional[str] = None
+
+
+@app.post("/api/acompanar")
+def add_patient(data: NewPatientIn, me: Person = Depends(current_person), db: Session = Depends(get_db)):
+    """Un familiar prepara el perfil de otra persona (medicamentos incluidos) antes de que ella instale la app."""
+    _, token_hash = new_token()  # nadie conoce este token hasta generar el enlace
+    p = Person(token_hash=token_hash, name=data.name.strip(), timezone=_valid_tz(data.timezone or me.timezone),
+               consent_at=utcnow(), needs_accept=True, prepared_by_id=me.id)
+    db.add(p)
+    db.flush()
+    link(db, p, me)
+    db.commit()
+    return {"id": p.id, "name": p.name}
+
+
+@app.post("/api/acompanar/{patient_id}/enlace")
+def patient_link(patient_id: int, request: Request, me: Person = Depends(current_person), db: Session = Depends(get_db)):
+    """Enlace personal para que la persona abra su app ya configurada. Solo mientras no la haya aceptado."""
+    p = _target(db, me, patient_id)
+    if p.id == me.id or not p.needs_accept:
+        raise HTTPException(400, f"{p.name} ya está usando la app en su teléfono.")
+    token, p.token_hash = new_token()
+    db.commit()
+    return {"url": access_url(str(request.base_url), token), "name": p.name}
+
+
+@app.delete("/api/acompanar/{patient_id}")
+def stop_accompanying(patient_id: int, me: Person = Depends(current_person), db: Session = Depends(get_db)):
+    p = _target(db, me, patient_id)
+    if p.id != me.id:
+        unlink(db, p, me)
+        db.commit()
+    return {"ok": True}
+
+
+@app.post("/api/yo/aceptar")
+def accept_profile(me: Person = Depends(current_person), db: Session = Depends(get_db)):
+    """La persona acepta en su teléfono el perfil que le preparó un familiar.
+    Cambia la llave de acceso: el enlace recibido deja de servir (no lo puede usar nadie más)."""
+    if me.needs_accept:
+        me.needs_accept, me.consent_at = False, utcnow()
+        # Las tomas que ya pasaron mientras no tenía la app no cuentan como olvidos
+        for d in db.scalars(select(Dose).where(Dose.patient_id == me.id, Dose.status == DoseStatus.pending,
+                                               Dose.scheduled_at < utcnow())):
+            db.delete(d)
+    token, me.token_hash = new_token()
+    db.commit()
+    return {"token": token, "me": _me_out(db, me)}
 
 
 # ---------------------------------------------------------------- panel de administración

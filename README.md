@@ -14,7 +14,13 @@ App web instalable (PWA) que **avisa con notificaciones en el celular** cuando t
 - **🛟 Seguro sin internet: el calendario del teléfono.** El botón «Agregar a mi calendario» (en *Medicamentos*) descarga un `.ics` con un evento diario y una alarma por cada hora. El calendario avisa aunque no haya internet o el servidor esté caído. La app pide actualizarlo cada vez que cambian los medicamentos, y el panel `/admin` muestra quién lo tiene al día.
 - **🛡️ Asegura tus avisos** (en *Ajustes*): guía paso a paso según el teléfono (Android, Samsung, iPhone u ordenador) para que el sistema no silencie ni retrase los avisos: batería sin restricciones, excepciones de «No molestar», banners persistentes. La web no puede pedir permiso de segundo plano; solo puede indicar qué ajustes tocar. En *Hoy* aparece un recordatorio hasta completarla.
 - **🔆 Modo alarma (pantalla encendida):** con la app abierta, la pantalla no se apaga y la alarma siempre puede sonar. Pensado para un celular o tablet en la mesa de noche, conectado al cargador.
-- **Cuidador:** el paciente le envía un enlace de invitación (hay botón para compartirlo por WhatsApp). El cuidador ve las tomas del día del paciente, puede gestionar sus medicamentos y recibe las alertas.
+- **👨‍👩‍👧 Familia (varios familiares a la vez):**
+  - **Acompañar a alguien:** «+ Agregar a una persona» → cargas sus remedios → «Enviar su enlace». La persona abre el enlace, ve sus remedios listos y solo pulsa **«Sí, empezar»**. El enlace es de un solo uso.
+  - **Invitar a la familia:** un enlace válido 7 días que pueden usar **varios familiares** (por ejemplo, en el grupo de WhatsApp de la familia).
+  - Todos los familiares reciben la alerta, con el remedio, la hora programada, cuánto tiempo lleva sin confirmar y cuántos avisos se enviaron.
+- **Modo fácil para personas mayores:** letra y botones grandes, confirmaciones grandes en lugar de los cuadros del navegador.
+- **Agregar un remedio en 4 pasos:** qué remedio, hora de la primera toma, cuántas veces al día (la app **calcula el horario**) y por cuánto tiempo (siempre, 5, 7, 10, 15, 30 días u otro).
+- **«¿Cómo funciona?»:** qué pasa con la app abierta o cerrada, qué ve la familia, dónde están los datos y por qué un aviso puede retrasarse.
 - **Pantalla Hoy:** lista de tomas con su estado (pendiente, es la hora, tomada, no confirmada).
 - **Sin contraseñas:** cada dispositivo guarda un token secreto. Se puede pausar o borrar todo desde Ajustes.
 

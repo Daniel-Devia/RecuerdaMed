@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import reminders
-from app.accounts import access_url, delete_person, new_token
+from app.accounts import access_url, caregivers_of, delete_person, link, new_token, patients_of, unlink
 from app.calendar_ics import calendar_status
 from app.config import get_settings
 from app.main import MedIn, _valid_tz, get_db
@@ -60,8 +60,8 @@ class UserIn(BaseModel):
 class UserPatch(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=120)
     paused: Optional[bool] = None
-    caregiver_id: Optional[int] = None
-    remove_caregiver: bool = False
+    add_caregiver_id: Optional[int] = None
+    remove_caregiver_id: Optional[int] = None
 
 
 def _get_user(db: Session, user_id: int) -> Person:
@@ -85,12 +85,13 @@ def _adherence(db: Session, person_id: int, days: int = 7) -> dict:
 def _summary(db: Session, p: Person) -> dict:
     active = list(db.scalars(select(Medication).where(Medication.patient_id == p.id, Medication.active.is_(True))))
     meds = len(active)
-    patients = db.scalars(select(Person.name).where(Person.caregiver_id == p.id)).all()
+    patients = [x.name for x in patients_of(db, p)]
     return {
         "id": p.id, "name": p.name, "timezone": p.timezone, "paused": p.paused,
         "created_at": p.created_at.isoformat() + "Z", "consent_at": p.consent_at.isoformat() + "Z",
         "devices": len(p.subscriptions), "active_meds": meds,
-        "caregiver": {"id": p.caregiver.id, "name": p.caregiver.name} if p.caregiver else None,
+        "caregivers": [{"id": c.id, "name": c.name} for c in caregivers_of(db, p)],
+        "needs_accept": bool(p.needs_accept),
         "patients": list(patients), "adherence_7d": _adherence(db, p.id),
         "calendar": calendar_status(p.calendar_signature, active),
     }
@@ -115,10 +116,12 @@ def create_user(data: UserIn, request: Request, db: Session = Depends(get_db)):
     if not data.consent:
         raise HTTPException(400, "Confirma que la persona autorizó el tratamiento de sus datos")
     token, token_hash = new_token()
-    p = Person(token_hash=token_hash, name=data.name.strip(), timezone=_valid_tz(data.timezone), consent_at=utcnow())
-    if data.caregiver_id:
-        p.caregiver_id = _get_user(db, data.caregiver_id).id
+    p = Person(token_hash=token_hash, name=data.name.strip(), timezone=_valid_tz(data.timezone), consent_at=utcnow(),
+               needs_accept=False)
     db.add(p)
+    db.flush()
+    if data.caregiver_id:
+        link(db, p, _get_user(db, data.caregiver_id))
     db.commit()
     return {"user": _summary(db, p), "access_url": access_url(str(request.base_url), token)}
 
@@ -148,12 +151,12 @@ def update_user(user_id: int, data: UserPatch, db: Session = Depends(get_db)):
         p.name = data.name.strip()
     if data.paused is not None:
         p.paused = data.paused
-    if data.remove_caregiver:
-        p.caregiver_id = None
-    elif data.caregiver_id is not None:
-        if data.caregiver_id == p.id:
+    if data.add_caregiver_id is not None:
+        if data.add_caregiver_id == p.id:
             raise HTTPException(400, "Una persona no puede ser su propio cuidador")
-        p.caregiver_id = _get_user(db, data.caregiver_id).id
+        link(db, p, _get_user(db, data.add_caregiver_id))
+    if data.remove_caregiver_id is not None:
+        unlink(db, p, _get_user(db, data.remove_caregiver_id))
     db.commit()
     return _summary(db, p)
 

@@ -59,31 +59,55 @@ async function busy(btn, fn) {
 }
 
 // ---------------------------------------------------------------- navegación
-const VIEWS = ["hoy", "meds", "cuidar", "ajustes"];
+const VIEWS = ["hoy", "meds", "familia", "ajustes", "ayuda"];
+const ALL_VIEWS = [...VIEWS, "welcome", "aceptar"];
+let helpReturn = "hoy";
+
+function hideAll() {
+  for (const v of ALL_VIEWS) $(`#view-${v}`).hidden = true;
+}
 
 function go(view) {
   if (!VIEWS.includes(view)) view = "hoy";
-  for (const v of VIEWS) $(`#view-${v}`).hidden = v !== view;
+  hideAll();
+  $(`#view-${view}`).hidden = false;
   for (const b of document.querySelectorAll(".tab")) {
     if (b.dataset.go === view) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }
   if (location.hash !== `#${view}`) history.replaceState(null, "", `${location.pathname}#${view}`);
-  ({ hoy: loadHoy, meds: loadMeds, cuidar: renderCuidar, ajustes: renderAjustes })[view]();
+  renderViewingBanner(view);
+  window.scrollTo(0, 0);
+  ({ hoy: loadHoy, meds: loadMeds, familia: renderFamilia, ajustes: renderAjustes, ayuda: () => {} })[view]();
 }
 
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-go]");
   if (b) go(b.dataset.go);
+  const h = e.target.closest("[data-help]");
+  if (h) openHelp();
 });
 
+function openHelp() {
+  helpReturn = state.me ? (location.hash.slice(1) || "hoy") : "welcome";
+  if (state.me) go("ayuda");
+  else { hideAll(); $("#view-ayuda").hidden = false; window.scrollTo(0, 0); }
+}
+$("#btn-help-back").addEventListener("click", () => {
+  if (helpReturn === "welcome" || !state.me) showWelcome();
+  else go(helpReturn === "ayuda" ? "hoy" : helpReturn);
+});
+
+const inviteCode = () => params.get("acompanar") || params.get("cuidar");
+
 function showWelcome() {
-  for (const v of VIEWS) $(`#view-${v}`).hidden = true;
+  hideAll();
   $("#tabs").hidden = true;
   $("#notif-card").hidden = true;
   $("#viewing").hidden = true;
+  $("#viewing-banner").hidden = true;
   $("#view-welcome").hidden = false;
-  $("#invite-banner").hidden = !params.get("cuidar");
+  $("#invite-banner").hidden = !inviteCode();
 }
 
 // ---------------------------------------------------------------- registro
@@ -96,15 +120,15 @@ $("#form-welcome").addEventListener("submit", (e) => {
         name: $("#w-name").value.trim(),
         consent: true, // aceptación al pulsar «Empezar» (aviso bajo el botón)
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        invite: params.get("cuidar") || undefined,
+        invite: inviteCode() || undefined,
       },
     });
     state.token = data.token;
     store.set("rm_token", data.token);
     state.me = data.me;
     cleanUrl();
-    if (params.get("cuidar") && data.me.patients.length) toast(`Ahora cuidas a ${data.me.patients[0].name}`);
-    params.delete("cuidar"); // ya se aceptó al registrarse
+    if (inviteCode() && data.me.patients.length) toast(`Ahora acompañas a ${data.me.patients[0].name} ❤️`);
+    params.delete("acompanar"); params.delete("cuidar"); // ya se aceptó al registrarse
     startApp();
   });
 });
@@ -201,8 +225,11 @@ async function refreshNotifCard() {
 $("#btn-notif").addEventListener("click", (e) =>
   busy(e.currentTarget, async () => {
     await subscribe();
-    toast("✅ Avisos activados. Ahora revisa «Asegura tus avisos» en Ajustes");
     await refreshNotifCard();
+    const dlg = $("#how-dialog");
+    dlg.onclose = () => { if (dlg.returnValue === "guard") go("ajustes"); };
+    dlg.returnValue = "";
+    dlg.showModal();
   })
 );
 
@@ -226,9 +253,23 @@ function renderViewing() {
     el("option", { value: state.me.id }, "Yo"),
     state.me.patients.map((p) => el("option", { value: p.id }, p.name)));
   sel.value = String(viewingId());
+  sel.addEventListener("change", () => renderViewingBanner(location.hash.slice(1)));
   box.append(sel);
   box.hidden = false;
 }
+
+function renderViewingBanner(view) {
+  const name = whoLabel();
+  const show = !!name && (view === "hoy" || view === "meds");
+  $("#viewing-banner").hidden = !show;
+  if (show) $("#viewing-text").innerHTML = `👀 Estás viendo los remedios de <strong></strong>`;
+  if (show) $("#viewing-text strong").textContent = name;
+}
+$("#btn-back-me").addEventListener("click", () => {
+  state.viewing = null;
+  renderViewing();
+  go(location.hash.slice(1) || "hoy");
+});
 
 function whoLabel() {
   if (viewingId() === state.me.id) return null;
@@ -428,6 +469,8 @@ $("#dd-snooze").addEventListener("click", (e) => busy(e.currentTarget, async () 
 
 // ---------------------------------------------------------------- Medicamentos
 async function loadMeds() {
+  const who = whoLabel();
+  $("#meds-title").textContent = who ? `Remedios de ${who}` : "Mis remedios";
   const meds = await api(`/api/medicamentos${viewingQuery()}`).catch((e) => (toast(e.message), null));
   if (!meds) return;
   $("#med-list").replaceChildren(...meds.map((m) => el("li", { class: "med" },
@@ -436,8 +479,7 @@ async function loadMeds() {
     el("div", { class: "meta" }, m.end_date ? `Hasta el ${new Date(m.end_date + "T12:00").toLocaleDateString("es-CO", { day: "numeric", month: "long" })}` : "Sin fecha de fin"),
     m.notes ? el("div", { class: "meta" }, `ℹ️ ${m.notes}`) : null,
     el("div", { class: "actions" }, el("button", { class: "btn small ghost danger", onclick: (e) => {
-      if (!confirm(`¿Quitar ${m.name}? Se cancelarán sus próximos avisos.`)) return;
-      busy(e.currentTarget, async () => { await api(`/api/medicamentos/${m.id}`, { method: "DELETE" }); toast("Medicamento quitado"); loadMeds(); askCalendarUpdate(); });
+      askConfirm(`¿Quitar ${m.name}?`, "Se cancelarán sus próximos avisos.", "Sí, quitar").then((ok) => ok && busy(e.currentTarget, async () => { await api(`/api/medicamentos/${m.id}`, { method: "DELETE" }); toast("Medicamento quitado"); loadMeds(); askCalendarUpdate(); }));
     } }, "Quitar")))));
   $("#meds-empty").hidden = meds.length > 0;
   updateCalendarCard(meds);
@@ -454,7 +496,7 @@ async function updateCalendarCard(meds) {
   $("#cal-card").hidden = meds.length === 0;
   $("#cal-stale").hidden = status !== "stale";
   $("#cal-ok").hidden = status !== "ok";
-  $("#btn-cal").textContent = { none: "Activar el seguro: agregar al calendario", stale: "Actualizar mi calendario", ok: "Volver a agregar al calendario" }[status] || "Agregar a mi calendario";
+  $("#btn-cal").textContent = { none: "Activar el respaldo: agregar al calendario", stale: "Actualizar mi calendario", ok: "Volver a agregar al calendario" }[status] || "Agregar a mi calendario";
   $("#btn-cal").className = `btn ${status === "ok" ? "ghost" : "primary"}`;
 }
 
@@ -463,15 +505,16 @@ async function refreshCalendarBanner() {
   const b = $("#cal-banner");
   b.hidden = !(status === "none" || status === "stale");
   $("#cal-banner-text").textContent = status === "stale"
-    ? "⚠️ Tus medicamentos cambiaron: actualiza el calendario del teléfono para que el seguro siga activo."
-    : "🛟 Activa el seguro: agrega tus medicamentos al calendario del teléfono. Así suena aunque no haya internet.";
+    ? "⚠️ Tus medicamentos cambiaron: actualiza el calendario del teléfono para que el respaldo siga activo."
+    : "📅 Activa el respaldo: agrega tus remedios al calendario del teléfono. Así suena aunque no haya internet.";
 }
 
 async function downloadCalendar() {
   const { url } = await api(`/api/calendario${viewingQuery()}`, { method: "POST" });
-  if (!isIOS) toast("Se descargó recuerdamed.ics: ábrelo con tu app de Calendario");
   // iPhone abre directamente la hoja «Añadir al calendario»; Android descarga el archivo.
   location.href = url;
+  if (/android/i.test(navigator.userAgent)) setTimeout(() => $("#android-cal-dialog").showModal(), 800);
+  else if (!isIOS) toast("Se descargó recuerdadoc.ics: ábrelo con tu calendario");
   setTimeout(() => { if (!$("#view-meds").hidden) loadMeds(); refreshCalendarBanner(); }, 1500);
 }
 
@@ -488,87 +531,246 @@ function askCalendarUpdate() {
   dlg.showModal();
 }
 
-function addTimeInput(value = "08:00") {
-  const input = el("input", { type: "time", value, required: true, "aria-label": "Hora de la toma" });
+// ---------------------------------------------------------------- formulario fácil
+// La persona dice a qué hora es la primera toma y cuántas veces al día: la app reparte el día.
+const form = { n: null, days: undefined, manual: false };
+
+function computeTimes(first, n) {
+  const [h, m] = first.split(":").map(Number);
+  const start = h * 60 + m;
+  const step = (24 * 60) / n;
+  return Array.from({ length: n }, (_, i) => {
+    const t = Math.round(start + i * step) % (24 * 60);
+    return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+  });
+}
+
+function fmt12(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+}
+
+function currentTimes() {
+  if (form.manual) return [...document.querySelectorAll("#times input")].map((i) => i.value).filter(Boolean);
+  return form.n ? computeTimes($("#m-first").value || "08:00", form.n) : [];
+}
+
+function renderSchedule() {
+  const times = currentTimes();
+  $("#m-schedule").hidden = !times.length;
+  $("#m-preview").replaceChildren(...[...new Set(times)].sort().map((t) => el("span", { class: "time-chip" }, `🕒 ${fmt12(t)}`)));
+}
+
+function addTimeInput(value) {
+  const input = el("input", { type: "time", value, required: true, "aria-label": "Hora de la toma", oninput: renderSchedule });
   const item = el("div", { class: "time-item" }, input,
     el("button", { type: "button", class: "btn ghost", "aria-label": "Quitar esta hora", onclick: () => {
-      if ($("#times").children.length > 1) item.remove();
+      if ($("#times").children.length > 1) { item.remove(); renderSchedule(); }
     } }, "✕"));
   $("#times").append(item);
 }
 
-function setTimes(list) {
-  $("#times").replaceChildren();
-  list.forEach((t) => addTimeInput(t));
+function pick(groupSel, btn) {
+  for (const c of document.querySelectorAll(`${groupSel} .choice`)) c.setAttribute("aria-pressed", String(c === btn));
 }
 
-$("#presets").addEventListener("click", (e) => {
-  const chip = e.target.closest(".chip");
-  if (!chip) return;
-  for (const c of document.querySelectorAll("#presets .chip")) c.setAttribute("aria-pressed", String(c === chip));
-  setTimes(chip.dataset.times.split(","));
+$("#m-freq").addEventListener("click", (e) => {
+  const b = e.target.closest(".choice");
+  if (!b) return;
+  pick("#m-freq", b);
+  form.n = Number(b.dataset.n);
+  form.manual = false;
+  $("#times").hidden = true;
+  renderSchedule();
+});
+$("#m-first").addEventListener("input", () => { if (!form.manual) renderSchedule(); });
+
+$("#btn-edit-times").addEventListener("click", () => {
+  const times = currentTimes();
+  $("#times").replaceChildren();
+  times.forEach(addTimeInput);
+  $("#times").append(el("button", { type: "button", class: "btn ghost", onclick: (e) => { e.currentTarget.before(addTimeInputEl("12:00")); renderSchedule(); } }, "+ Otra hora"));
+  form.manual = true;
+  $("#times").hidden = false;
+});
+function addTimeInputEl(value) {
+  addTimeInput(value);
+  return $("#times").lastElementChild;
+}
+
+$("#m-dur").addEventListener("click", (e) => {
+  const b = e.target.closest(".choice");
+  if (!b) return;
+  pick("#m-dur", b);
+  form.days = b.dataset.days;
+  $("#m-custom").hidden = form.days !== "custom";
+  if (form.days === "custom") $("#m-custom-days").focus();
 });
 
-$("#btn-time").addEventListener("click", () => addTimeInput("12:00"));
+$("#note-chips").addEventListener("click", (e) => {
+  const b = e.target.closest(".chip");
+  if (!b) return;
+  const on = b.getAttribute("aria-pressed") !== "true";
+  b.setAttribute("aria-pressed", String(on));
+});
+
+function selectedNotes() {
+  const chips = [...document.querySelectorAll("#note-chips .chip[aria-pressed='true']")].map((c) => c.dataset.note);
+  const extra = $("#m-notes").value.trim();
+  return [...chips, extra].filter(Boolean).join(" · ");
+}
+
 $("#btn-add").addEventListener("click", () => {
   const f = $("#form-med");
   f.reset();
-  for (const c of document.querySelectorAll("#presets .chip")) c.setAttribute("aria-pressed", "false");
-  setTimes(["08:00"]);
+  Object.assign(form, { n: null, days: undefined, manual: false });
+  for (const c of f.querySelectorAll("[aria-pressed]")) c.setAttribute("aria-pressed", "false");
+  $("#times").replaceChildren();
+  $("#times").hidden = true;
+  $("#m-custom").hidden = true;
+  renderSchedule();
   f.hidden = false;
+  $("#btn-add").hidden = true;
   $("#m-name").focus();
 });
-$("#btn-cancel").addEventListener("click", () => ($("#form-med").hidden = true));
+$("#btn-cancel").addEventListener("click", () => { $("#form-med").hidden = true; $("#btn-add").hidden = false; });
 
 $("#form-med").addEventListener("submit", (e) => {
   e.preventDefault();
   busy(e.submitter, async () => {
-    const times = [...document.querySelectorAll("#times input")].map((i) => i.value).filter(Boolean);
-    const days = $("#m-days").value;
+    const times = [...new Set(currentTimes())];
+    if (!times.length) throw new Error("Elige cuántas veces al día (paso 3)");
+    if (form.days === undefined) throw new Error("Elige por cuánto tiempo (paso 4)");
+    let days = form.days === "" ? null : Number(form.days);
+    if (form.days === "custom") {
+      days = Number($("#m-custom-days").value);
+      if (!days || days < 1) throw new Error("Escribe cuántos días");
+    }
     const res = await api("/api/medicamentos", {
       method: "POST",
-      body: {
-        name: $("#m-name").value.trim(),
-        notes: $("#m-notes").value.trim(),
-        times,
-        days: days ? Number(days) : null,
-        patient_id: viewingId(),
-      },
+      body: { name: $("#m-name").value.trim(), notes: selectedNotes(), times, days, patient_id: viewingId() },
     });
     $("#form-med").hidden = true;
-    toast(res.next ? `Guardado. Próximo aviso: ${res.next}` : "Guardado");
-    loadMeds();
-    askCalendarUpdate();
+    $("#btn-add").hidden = false;
+    toast(res.next ? `✅ Guardado. Próximo aviso: ${res.next}` : "✅ Guardado");
+    await loadMeds();
+    const p = state.me.patients.find((x) => x.id === viewingId());
+    if (p && p.needs_accept) {
+      // Perfil preparado para un familiar: el calendario lo agregará en su propio teléfono al aceptar.
+      toast(`✅ Guardado. Cuando termines, envíale su enlace a ${p.name} desde Familia.`);
+    } else {
+      askCalendarUpdate();
+    }
   });
 });
 
-// ---------------------------------------------------------------- Cuidador
-function renderCuidar() {
-  const me = state.me;
-  $("#cg-status").textContent = me.caregiver ? `👥 ${me.caregiver.name} recibe tus alertas.` : "Todavía no tienes un cuidador.";
-  $("#btn-remove-cg").hidden = !me.caregiver;
-  $("#btn-invite").textContent = me.caregiver ? "Cambiar de cuidador" : "Invitar a un familiar";
-  $("#patient-list").replaceChildren(...me.patients.map((p) => el("li", { class: "patient-item" },
-    el("span", {}, `👤 ${p.name}`),
-    el("button", { class: "btn small ghost", onclick: () => { state.viewing = p.id; renderViewing(); go("hoy"); } }, "Ver sus tomas"))));
-  $("#patients-empty").hidden = me.patients.length > 0;
+// ---------------------------------------------------------------- Familia
+function askConfirm(title, text, yes) {
+  return new Promise((resolve) => {
+    const dlg = $("#confirm-dialog");
+    $("#cf-title").textContent = title;
+    $("#cf-text").textContent = text;
+    $("#cf-yes").textContent = yes;
+    dlg.onclose = () => resolve(dlg.returnValue === "yes");
+    dlg.returnValue = "";
+    dlg.showModal();
+  });
 }
 
-$("#btn-invite").addEventListener("click", (e) => busy(e.currentTarget, async () => {
-  const { url } = await api("/api/invitacion", { method: "POST" });
-  $("#invite-url").value = url;
-  const text = `Hola, quiero que seas mi cuidador en RecuerdaDoc. Si olvido tomar mi medicamento, te llegará un aviso. Abre este enlace: ${url}`;
-  $("#btn-wa").href = `https://wa.me/?text=${encodeURIComponent(text)}`;
-  $("#btn-share").onclick = async () => {
-    if (navigator.share) { try { await navigator.share({ title: "RecuerdaDoc", text }); } catch (_) {} }
-    else { await navigator.clipboard.writeText(url).catch(() => {}); toast("Enlace copiado"); }
+function shareLink({ title, text, url, message }) {
+  $("#sh-title").textContent = title;
+  $("#sh-text").textContent = text;
+  $("#sh-url").value = url;
+  $("#sh-wa").href = `https://wa.me/?text=${encodeURIComponent(`${message} ${url}`)}`;
+  $("#sh-share").hidden = !navigator.share;
+  $("#sh-share").onclick = async () => { try { await navigator.share({ title: "RecuerdaDoc", text: message, url }); } catch (_) {} };
+  $("#sh-copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(url); toast("📋 Enlace copiado"); }
+    catch (_) { $("#sh-url").select(); toast("Selecciona y copia el enlace"); }
   };
-  $("#invite-box").hidden = false;
-}));
+  $("#share-dialog").showModal();
+}
 
-$("#btn-remove-cg").addEventListener("click", (e) => {
-  if (!confirm("¿Quitar a tu cuidador? Dejará de recibir tus alertas.")) return;
-  busy(e.currentTarget, async () => { await api("/api/cuidador", { method: "DELETE" }); await reloadMe(); renderCuidar(); });
+function todayLine(t) {
+  if (!t.total) return "Hoy no tiene tomas.";
+  const parts = [`✅ ${t.taken} de ${t.total} tomadas hoy`];
+  if (t.waiting) parts.push(`🔔 ${t.waiting} esperando confirmación`);
+  if (t.missed) parts.push(`⚠️ ${t.missed} sin confirmar`);
+  return parts.join(" · ");
+}
+
+async function renderFamilia() {
+  await reloadMe().catch(() => {});
+  renderViewing();
+  const me = state.me;
+  $("#patient-list").replaceChildren(...me.patients.map((p) => el("li", { class: `person-card ${p.today.missed ? "alert" : ""}` },
+    el("div", { class: "person-head" }, el("strong", {}, `👤 ${p.name}`),
+      p.needs_accept ? el("span", { class: "status notified" }, "⏳ Falta que acepte") : null),
+    el("p", { class: "muted" }, p.needs_accept ? "Ya puedes cargar sus remedios. Después envíale su enlace." : todayLine(p.today)),
+    el("div", { class: "person-actions" },
+      el("button", { class: "btn primary", onclick: () => { state.viewing = p.id; renderViewing(); go(p.needs_accept ? "meds" : "hoy"); } },
+        p.needs_accept ? "💊 Cargar sus remedios" : "👀 Ver sus tomas"),
+      p.needs_accept ? el("button", { class: "btn primary", onclick: (e) => sendPatientLink(e.currentTarget, p) }, `📲 Enviar su enlace a ${p.name}`) : null,
+      el("button", { class: "btn ghost", onclick: (e) => inviteFamily(e.currentTarget, p) }, "👥 Invitar a otro familiar"),
+      el("button", { class: "btn link danger-text", onclick: async (e) => {
+        if (!(await askConfirm(`¿Dejar de acompañar a ${p.name}?`, "Ya no verás sus tomas ni recibirás sus alertas.", "Sí, dejar de acompañar"))) return;
+        busy(e.currentTarget, async () => { await api(`/api/acompanar/${p.id}`, { method: "DELETE" }); state.viewing = null; renderFamilia(); });
+      } }, "Dejar de acompañar")))));
+  if (!me.patients.length) $("#patient-list").replaceChildren(el("li", { class: "muted" }, "Todavía no acompañas a nadie."));
+
+  $("#cg-list").replaceChildren(...(me.caregivers.length ? me.caregivers.map((c) => el("li", { class: "patient-item" },
+    el("span", {}, `👥 ${c.name}`),
+    el("button", { class: "btn small ghost danger", onclick: async (e) => {
+      if (!(await askConfirm(`¿Quitar a ${c.name}?`, "Dejará de ver tus tomas y de recibir tus alertas.", "Sí, quitar"))) return;
+      busy(e.currentTarget, async () => { await api(`/api/cuidador/${c.id}`, { method: "DELETE" }); renderFamilia(); });
+    } }, "Quitar"))) : [el("li", { class: "muted" }, "Nadie te acompaña todavía.")]));
+}
+
+async function sendPatientLink(btn, p) {
+  return busy(btn, async () => {
+    const { url } = await api(`/api/acompanar/${p.id}/enlace`, { method: "POST" });
+    shareLink({
+      title: `📲 Enlace para ${p.name}`,
+      text: `Envíaselo a ${p.name}. Al abrirlo en su celular verá sus remedios listos y solo tendrá que pulsar «Sí, empezar». Es personal: no lo compartas con nadie más.`,
+      url,
+      message: `Hola ${p.name} 👋 Te preparé tus recordatorios de remedios en RecuerdaDoc. Abre este enlace en tu celular y pulsa «Sí, empezar»:`,
+    });
+  });
+}
+
+async function inviteFamily(btn, p) {
+  return busy(btn, async () => {
+    const q = p ? `?patient_id=${p.id}` : "";
+    const inv = await api(`/api/invitacion${q}`, { method: "POST" });
+    const forMe = !p;
+    shareLink({
+      title: forMe ? "👥 Invita a tu familia" : `👥 Familiares de ${inv.patient}`,
+      text: `Sirve para varios familiares durante ${inv.days} días: puedes enviarlo al grupo de WhatsApp de la familia. Cada uno escribe su nombre y empieza a recibir los avisos.`,
+      url: inv.url,
+      message: forMe
+        ? "Hola familia ❤️ Uso RecuerdaDoc para mis remedios. Si alguna vez no confirmo una toma, les llegará un aviso. Entren aquí:"
+        : `Hola familia ❤️ Estoy acompañando los remedios de ${inv.patient} con RecuerdaDoc. Entren aquí para recibir sus avisos también:`,
+    });
+  });
+}
+
+$("#btn-invite").addEventListener("click", (e) => inviteFamily(e.currentTarget, null));
+$("#btn-add-patient").addEventListener("click", () => { $("#form-patient").hidden = false; $("#btn-add-patient").hidden = true; $("#p-name").focus(); });
+$("#btn-cancel-patient").addEventListener("click", () => { $("#form-patient").hidden = true; $("#btn-add-patient").hidden = false; });
+$("#form-patient").addEventListener("submit", (e) => {
+  e.preventDefault();
+  busy(e.submitter, async () => {
+    const p = await api("/api/acompanar", { method: "POST", body: { name: $("#p-name").value.trim(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+    $("#form-patient").reset();
+    $("#form-patient").hidden = true;
+    $("#btn-add-patient").hidden = false;
+    await reloadMe();
+    state.viewing = p.id;
+    renderViewing();
+    go("meds");
+    toast(`Ahora agrega los remedios de ${p.name}`);
+    $("#btn-add").click();
+  });
 });
 
 // ---------------------------------------------------------------- Ajustes
@@ -630,8 +832,8 @@ $("#btn-resub").addEventListener("click", (e) => busy(e.currentTarget, async () 
   toast("✅ Avisos activados en este dispositivo");
 }));
 
-$("#btn-delete").addEventListener("click", (e) => {
-  if (!confirm("¿Borrar todos tus datos? No se puede deshacer.")) return;
+$("#btn-delete").addEventListener("click", async (e) => {
+  if (!(await askConfirm("¿Borrar todos tus datos?", "Se borrarán tus remedios, horarios e historial, y tu familia dejará de recibir tus avisos. No se puede deshacer.", "Sí, borrar todo"))) return;
   busy(e.currentTarget, async () => {
     await api("/api/yo", { method: "DELETE" });
     const sub = await currentSubscription().catch(() => null);
@@ -651,14 +853,14 @@ async function reloadMe() {
 async function startApp() {
   $("#view-welcome").hidden = true;
   $("#tabs").hidden = false;
-  const invite = params.get("cuidar");
+  const invite = inviteCode();
   if (invite) {
     try {
       const { patient } = await api("/api/invitacion/aceptar", { method: "POST", body: { code: invite } });
-      toast(`Ahora cuidas a ${patient.name}`);
+      toast(`Ahora acompañas a ${patient.name} ❤️`);
       await reloadMe();
     } catch (e) { toast(e.message); }
-    params.delete("cuidar");
+    params.delete("acompanar"); params.delete("cuidar");
     cleanUrl();
   }
   renderViewing();
@@ -685,8 +887,33 @@ async function boot() {
   try {
     await reloadMe();
   } catch (_) { return; }
+  if (state.me.needs_accept) return showAccept();
   startApp();
 }
+
+// Perfil preparado por un familiar: la persona solo revisa y acepta.
+async function showAccept() {
+  hideAll();
+  $("#tabs").hidden = true;
+  $("#view-aceptar").hidden = false;
+  $("#acc-title").textContent = `Hola, ${state.me.name} 👋`;
+  $("#acc-lead").textContent = state.me.prepared_by
+    ? `${state.me.prepared_by} preparó tus recordatorios. Revísalos y pulsa «Sí, empezar».`
+    : "Ya están listos tus recordatorios. Revísalos y pulsa «Sí, empezar».";
+  const meds = await api("/api/medicamentos").catch(() => []);
+  $("#acc-meds").replaceChildren(...(meds.length ? meds.map((m) => el("li", {},
+    el("strong", {}, `💊 ${m.name}`), el("span", {}, `🕒 ${m.times_label.join(" · ")}`), m.notes ? el("span", {}, `ℹ️ ${m.notes}`) : null))
+    : [el("li", { class: "muted" }, "Todavía no hay remedios cargados.")]));
+}
+
+$("#btn-accept").addEventListener("click", (e) => busy(e.currentTarget, async () => {
+  const data = await api("/api/yo/aceptar", { method: "POST" });
+  state.token = data.token;
+  store.set("rm_token", data.token);
+  state.me = data.me;
+  toast("✅ ¡Listo! Ahora activa los avisos");
+  startApp();
+}));
 
 window.addEventListener("hashchange", () => { if (state.me) go(location.hash.slice(1)); });
 

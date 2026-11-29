@@ -19,6 +19,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app import push
+from app.accounts import caregivers_of
 from app.config import get_settings
 from app.models import AppState, Dose, DoseStatus, Person, utcnow
 from app.scheduling import refill_all, utc_to_local_str
@@ -80,13 +81,16 @@ def slot_payload(doses: List[Dose], phase: str) -> dict:
     }
 
 
-def caregiver_payload(doses: List[Dose]) -> dict:
+def caregiver_payload(doses: List[Dose], now: Optional[datetime] = None) -> dict:
     p, first = doses[0].patient, doses[0]
     hora = utc_to_local_str(first.scheduled_at, p.timezone)
     names = ", ".join(d.medication.name for d in doses)
+    minutes = max(0, round(((now or utcnow()) - first.scheduled_at).total_seconds() / 60))
+    avisos = 1 + max(d.reminders_sent for d in doses)  # aviso inicial + reconfirmaciones
     return {
         "title": f"⚠️ {p.name} no ha confirmado su medicamento",
-        "body": f"{names} de las {hora}. Te sugerimos comunicarte con {p.name}.",
+        "body": (f"💊 {names}\n🕒 Programado a las {hora} · sin confirmar hace {minutes} min\n"
+                 f"🔔 Le enviamos {avisos} avisos. Te sugerimos llamar a {p.name}."),
         "tag": f"cg-{slot_tag(first)}", "url": "/#cuidar",
         "dose_id": first.id if len(doses) == 1 else None,
         "token": push.action_token(first.id) if len(doses) == 1 else None,
@@ -113,8 +117,8 @@ def tick(db: Session, now: Optional[datetime] = None) -> dict:
     ))).all()
     fresh = []
     for dose in due:
-        if dose.patient.paused:
-            continue
+        if dose.patient.paused or dose.patient.needs_accept:
+            continue  # en pausa, o el perfil aún no se ha aceptado en su teléfono
         if dose.snooze_until is None and dose.scheduled_at < now - timedelta(minutes=s.stale_after_minutes):
             dose.status = DoseStatus.missed  # p. ej. el servidor estuvo caído: no avisar horas tarde
             stats["missed"] += 1
@@ -136,7 +140,7 @@ def tick(db: Session, now: Optional[datetime] = None) -> dict:
         Dose.last_reminded_at <= now - timedelta(minutes=s.confirm_repeat_minutes))).all()
 
     for doses in _group(list(grace_over) + list(repeat_due)).values():
-        if any(d.patient.paused for d in doses):
+        if any(d.patient.paused or d.patient.needs_accept for d in doses):
             continue
         sent = max(d.reminders_sent for d in doses if d.status == DoseStatus.confirming) \
             if any(d.status == DoseStatus.confirming for d in doses) else 0
@@ -146,13 +150,14 @@ def tick(db: Session, now: Optional[datetime] = None) -> dict:
                 d.status, d.reminders_sent, d.last_reminded_at = DoseStatus.confirming, sent + 1, now
             stats["confirmations"] += 1
             continue
-        # 4. CUIDADOR
-        cg = doses[0].patient.caregiver
-        if cg and not cg.paused:
-            notify(db, cg, caregiver_payload(doses))
+        # 4. FAMILIA: se avisa a todos los que acompañan al paciente
+        family = [c for c in caregivers_of(db, doses[0].patient) if not c.paused]
+        for cg in family:
+            notify(db, cg, caregiver_payload(doses, now))
+        if family:
             for d in doses:
                 d.caregiver_alerted_at = now
-            stats["caregiver"] += 1
+            stats["caregiver"] += len(family)
         for d in doses:
             d.status = DoseStatus.missed
         stats["missed"] += len(doses)

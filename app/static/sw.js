@@ -1,5 +1,5 @@
 // Service worker de RecuerdaDoc: recibe las notificaciones push aunque la app esté cerrada.
-const CACHE = "recuerdadoc-v5";
+const CACHE = "recuerdadoc-v6";
 const SHELL = ["/", "/static/app.css", "/static/app.js", "/static/alarm.js", "/static/guard.js", "/static/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

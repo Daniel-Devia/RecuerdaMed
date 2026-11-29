@@ -35,15 +35,50 @@ class Person(Base):
     timezone: Mapped[str] = mapped_column(String(64), default="America/Bogota")
     consent_at: Mapped[datetime] = mapped_column(DateTime)
     paused: Mapped[bool] = mapped_column(default=False)
-    invite_code: Mapped[Optional[str]] = mapped_column(String(32), unique=True)
-    caregiver_id: Mapped[Optional[int]] = mapped_column(ForeignKey("persons.id"))
+    invite_code: Mapped[Optional[str]] = mapped_column(String(32), unique=True)  # obsoleto: ver Invite
+    caregiver_id: Mapped[Optional[int]] = mapped_column(ForeignKey("persons.id"))  # obsoleto: ver CareLink
+    # Perfil preparado por un familiar: aún no lo ha aceptado en su teléfono (no recibe avisos hasta entonces)
+    needs_accept: Mapped[Optional[bool]] = mapped_column(default=False)
+    prepared_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("persons.id"))
     # "Seguro": huella de los medicamentos la última vez que descargó el calendario del teléfono
     calendar_signature: Mapped[Optional[str]] = mapped_column(String(64))
     calendar_synced_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
-    caregiver: Mapped[Optional["Person"]] = relationship(remote_side=[id], foreign_keys=[caregiver_id])
+    prepared_by: Mapped[Optional["Person"]] = relationship(remote_side=[id], foreign_keys=[prepared_by_id])
     subscriptions: Mapped[list["PushSubscription"]] = relationship(back_populates="person", cascade="all, delete-orphan")
+
+
+class CareLink(Base):
+    """Un familiar (caregiver) acompaña a un paciente. Un paciente puede tener varios y viceversa."""
+
+    __tablename__ = "care_links"
+    __table_args__ = (UniqueConstraint("patient_id", "caregiver_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("persons.id"), index=True)
+    caregiver_id: Mapped[int] = mapped_column(ForeignKey("persons.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    patient: Mapped[Person] = relationship(foreign_keys=[patient_id])
+    caregiver: Mapped[Person] = relationship(foreign_keys=[caregiver_id])
+
+
+class Invite(Base):
+    """Enlace para que familiares acompañen a un paciente. Reutilizable hasta que caduca
+    (se puede compartir en el grupo de WhatsApp de la familia)."""
+
+    __tablename__ = "invites"
+
+    code: Mapped[str] = mapped_column(String(32), primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("persons.id"), index=True)
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("persons.id"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    uses: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    patient: Mapped[Person] = relationship(foreign_keys=[patient_id])
+    created_by: Mapped[Person] = relationship(foreign_keys=[created_by_id])
 
 
 class PushSubscription(Base):

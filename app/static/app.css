@@ -195,3 +195,76 @@ details p { font-size: 16px; }
 .pill-inline { display: inline-block; margin: 8px 0 0; padding: 4px 12px; border-radius: 999px; font-size: 15px; font-weight: 600; background: var(--warn-soft); color: var(--warn); }
 .guard-step strong { font-size: 17px !important; }
 .guard-step { padding: 12px 14px; }
+
+/* ================================================================
+   Modo fácil (pensado para personas mayores): letra y botones grandes
+   ================================================================ */
+body { font-size: 20px; line-height: 1.5; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+h1 { font-size: 32px; }
+h2 { font-size: 22px; }
+.lead { font-size: 21px; }
+.muted { font-size: 18px; }
+.fine { font-size: 16px; }
+.brand { font-size: 22px; }
+input, select { min-height: 58px; font-size: 20px; }
+.btn { min-height: 58px; font-size: 19px; border-radius: 14px; }
+.btn.big { min-height: 68px; font-size: 21px; width: 100%; margin-top: 12px; }
+.btn.small { min-height: 48px; font-size: 17px; }
+.btn.link { font-size: 18px; text-decoration: underline; text-underline-offset: 3px; }
+.big-link { width: 100%; margin-top: 8px; }
+.card .btn.big + .btn.big { margin-top: 10px; }
+.tabs .tab { min-height: 76px; font-size: 15px; }
+.tabs .tab span { font-size: 28px; }
+.tabs .tab[aria-current="page"] { background: var(--accent-soft); }
+.check { font-size: 19px; }
+.check input { width: 30px; height: 30px; }
+#btn-add { margin-bottom: 8px; }
+
+/* Formulario de medicamento por pasos */
+.med-form h2 { margin-bottom: 4px; }
+.step { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 21px; margin: 22px 0 10px; }
+.step span { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-text); font-size: 18px; }
+.small-label { margin: 12px 0 6px; }
+.time-big { font-size: 30px !important; font-weight: 700; text-align: center; min-height: 72px; font-variant-numeric: tabular-nums; }
+.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.choice { min-height: 64px; border-radius: 14px; font: inherit; font-size: 20px; font-weight: 600; cursor: pointer;
+  background: var(--bg); color: var(--text); border: 2px solid var(--border); }
+.choice[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.chip { min-height: 52px; font-size: 18px; }
+.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+#note-chips { margin-bottom: 10px; }
+.schedule { margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--accent-soft); }
+.schedule .muted { margin: 0 0 8px; color: var(--text); }
+.preview { display: flex; flex-wrap: wrap; gap: 8px; }
+.time-chip { background: var(--surface); border: 2px solid var(--accent); border-radius: 999px; padding: 8px 14px;
+  font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.times { margin-top: 10px; }
+
+/* Familia */
+.person-card { background: var(--bg); border: 2px solid var(--border); border-radius: 16px; padding: 16px; }
+.person-card.alert { border-color: var(--danger); }
+.person-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 21px; }
+.person-card .muted { margin: 6px 0 10px; }
+.person-actions { display: grid; gap: 8px; }
+.person-actions .btn { width: 100%; }
+.danger-text { color: var(--danger) !important; }
+.viewing-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin: 12px 0 0; background: var(--warn-soft); color: var(--text); }
+.viewing-banner p { margin: 0; }
+
+/* Aceptar perfil */
+.acc-list li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.acc-list li:last-child { border-bottom: 0; }
+.acc-list span { color: var(--muted); font-size: 18px; }
+
+/* Ayuda y explicaciones */
+.how { display: grid; gap: 12px; }
+.how > div { background: var(--bg); border-radius: 14px; padding: 12px 14px; }
+.how p { margin: 4px 0 0; }
+.left { text-align: left; }
+.steps { padding-left: 24px; margin: 8px 0; }
+.steps li { margin: 8px 0; }
+.dialog-body .steps, .dialog-body .how { text-align: left; }
+#sh-url { margin: 8px 0 4px; font-size: 16px; }
+.dose .actions .btn { flex: 1 1 100%; min-height: 56px; font-size: 19px; }

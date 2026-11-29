@@ -39,8 +39,8 @@ def test_new_access_link_revokes_old(client):
 def test_admin_manages_meds_caregiver_and_sees_adherence(db, client, sender):
     h, rosa = register(client, "Rosa", endpoint="https://push/rosa")
     _, dani = register(client, "Daniel")
-    r = client.patch(f"/api/admin/usuarios/{rosa['id']}", headers=ADMIN, json={"caregiver_id": dani["id"]})
-    assert r.json()["caregiver"]["name"] == "Daniel"
+    r = client.patch(f"/api/admin/usuarios/{rosa['id']}", headers=ADMIN, json={"add_caregiver_id": dani["id"]})
+    assert [c["name"] for c in r.json()["caregivers"]] == ["Daniel"]
 
     r = client.post(f"/api/admin/usuarios/{rosa['id']}/medicamentos", headers=ADMIN,
                     json={"name": "Losartán", "times": ["00:00", "12:00"], "days": 3})
@@ -63,7 +63,7 @@ def test_admin_manages_meds_caregiver_and_sees_adherence(db, client, sender):
 
 def test_cannot_be_own_caregiver(client):
     _, rosa = register(client, "Rosa")
-    r = client.patch(f"/api/admin/usuarios/{rosa['id']}", headers=ADMIN, json={"caregiver_id": rosa["id"]})
+    r = client.patch(f"/api/admin/usuarios/{rosa['id']}", headers=ADMIN, json={"add_caregiver_id": rosa["id"]})
     assert r.status_code == 400
 
 

@@ -68,8 +68,8 @@ function adherencePill(a) {
 }
 
 function caregiverOptions(select, excludeId, selectedId) {
-  select.replaceChildren(el("option", { value: "" }, "— Sin cuidador —"),
-    state.users.filter((u) => u.id !== excludeId).map((u) => el("option", { value: u.id }, u.name)));
+  select.replaceChildren(el("option", { value: "" }, "— Sin familiar —"),
+    ...state.users.filter((u) => u.id !== excludeId).map((u) => el("option", { value: u.id }, u.name)));
   select.value = selectedId ? String(selectedId) : "";
 }
 
@@ -122,10 +122,11 @@ async function loadList() {
   $("#empty").hidden = users.length > 0;
   $("#t-users").replaceChildren(...users.map((u) => el("tr", { class: "clickable", onclick: () => openUser(u.id) },
     el("td", {}, el("strong", {}, u.name), u.paused ? el("span", { class: "pill mid", style: "margin-left:8px" }, "En pausa") : null,
-      u.patients.length ? el("div", { class: "muted", style: "font-size:14px" }, `Cuida a: ${u.patients.join(", ")}`) : null),
+      u.patients.length ? el("div", { class: "muted", style: "font-size:14px" }, `Acompaña a: ${u.patients.join(", ")}`) : null,
+      u.needs_accept ? el("div", { class: "muted", style: "font-size:14px" }, "⏳ Perfil preparado, sin aceptar") : null),
     el("td", { class: "num" }, String(u.active_meds)),
     el("td", {}, u.devices ? el("span", { class: "pill good" }, `${u.devices} disp.`) : el("span", { class: "pill bad" }, "Sin activar")),
-    el("td", {}, u.caregiver ? u.caregiver.name : el("span", { class: "muted" }, "—")),
+    el("td", {}, u.caregivers.length ? u.caregivers.map((c) => c.name).join(", ") : el("span", { class: "muted" }, "—")),
     el("td", {}, el("span", { class: `pill ${CAL[u.calendar][1]}` }, CAL[u.calendar][0])),
     el("td", {}, adherencePill(u.adherence_7d)),
     el("td", {}, el("button", { class: "btn small ghost" }, "Ver")))));
@@ -180,8 +181,21 @@ async function openUser(id) {
   $("#u-meta").textContent = `Desde el ${since} · ${u.devices ? `avisos en ${u.devices} dispositivo(s)` : "avisos sin activar"} · ` +
     `tomas 7 días: ${u.adherence_7d.pct === null ? "sin datos" : u.adherence_7d.pct + "%"} · ` +
     `seguro: ${CAL[u.calendar][0]}` +
-    (u.patients.length ? ` · cuida a ${u.patients.join(", ")}` : "");
-  caregiverOptions($("#u-cg"), u.id, u.caregiver?.id);
+    (u.patients.length ? ` · acompaña a ${u.patients.join(", ")}` : "") +
+    (u.needs_accept ? " · ⏳ aún no aceptó su perfil" : "");
+  const taken = new Set(u.caregivers.map((c) => c.id));
+  caregiverOptions($("#u-cg"), u.id, null);
+  for (const o of [...$("#u-cg").options]) if (taken.has(Number(o.value))) o.remove();
+  $("#u-cg").options[0].textContent = "— Agregar un familiar —";
+  $("#u-cgs").replaceChildren(...(u.caregivers.length ? u.caregivers.map((c) => el("li", { class: "med-row" },
+    el("span", {}, `👥 ${c.name}`),
+    el("button", { class: "btn small ghost danger", onclick: (e) => {
+      if (!confirm(`¿Quitar a ${c.name} como familiar de ${u.name}?`)) return;
+      busy(e.currentTarget, async () => {
+        await api(`/usuarios/${u.id}`, { method: "PATCH", body: { remove_caregiver_id: c.id } });
+        await loadListQuiet(); openUser(u.id);
+      });
+    } }, "Quitar"))) : [el("li", { class: "muted" }, "Nadie la acompaña todavía.")]));
   $("#u-paused").checked = u.paused;
 
   $("#u-meds").replaceChildren(...(u.meds.length ? u.meds.map((m) => el("li", { class: "med-row" },
@@ -206,7 +220,7 @@ $("#u-save").addEventListener("click", (e) => busy(e.currentTarget, async () => 
   const cg = $("#u-cg").value;
   await api(`/usuarios/${state.current.id}`, {
     method: "PATCH",
-    body: { paused: $("#u-paused").checked, caregiver_id: cg ? Number(cg) : null, remove_caregiver: !cg },
+    body: { paused: $("#u-paused").checked, add_caregiver_id: cg ? Number(cg) : null },
   });
   toast("Guardado");
   await loadListQuiet();

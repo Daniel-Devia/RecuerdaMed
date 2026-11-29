@@ -57,7 +57,7 @@ def test_cycle_notice_grace_confirm_then_caregiver(db, client, sender):
     h, me = register(client, "Rosa", endpoint="https://push/rosa")
     link = client.post("/api/invitacion", headers=h).json()
     hc, cg = register(client, "Daniel", endpoint="https://push/daniel", invite=link["code"])
-    assert cg["patients"] == [{"id": me["id"], "name": "Rosa"}]
+    assert [(p["id"], p["name"]) for p in cg["patients"]] == [(me["id"], "Rosa")]
 
     add_med(db, me["id"])
     dose = first_dose(db)
@@ -196,11 +196,19 @@ def test_expired_subscription_removed(db, client, sender):
     assert client.get("/api/yo", headers=h).json()["devices"] == 0
 
 
-def test_invite_single_use(client):
-    h, _ = register(client, "Rosa")
+def test_family_invite_works_for_several_relatives_and_expires(db, client):
+    h, rosa = register(client, "Rosa")
     code = client.post("/api/invitacion", headers=h).json()["code"]
-    hc, _ = register(client, "Daniel", invite=code)
-    r = client.post("/api/registro", json={"name": "Otro", "consent": True, "invite": code})
+    _, hija = register(client, "Hija", invite=code)
+    _, hijo = register(client, "Hijo", invite=code)  # el mismo enlace sirve para varios familiares
+    me = client.get("/api/yo", headers=h).json()
+    assert sorted(c["name"] for c in me["caregivers"]) == ["Hija", "Hijo"]
+    # Caduca a los 7 días
+    from app.models import Invite
+    inv = db.get(Invite, code)
+    inv.expires_at = NOW - timedelta(days=1)
+    db.commit()
+    r = client.post("/api/registro", json={"name": "Tarde", "invite": code})
     assert r.status_code == 404
 
 

@@ -1,5 +1,6 @@
 import logging
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import create_engine, inspect, text
@@ -50,6 +51,7 @@ def init_db(bind=None) -> None:
     bind = bind or engine
     Base.metadata.create_all(bind)
     _add_missing_columns(bind)
+    _migrate_caregivers(bind)
     if bind.dialect.name == "postgresql":
         _lock_public_api(bind)
     elif bind.dialect.name == "sqlite":
@@ -69,6 +71,21 @@ def _add_missing_columns(bind) -> None:
                     col_type = col.type.compile(dialect=bind.dialect)
                     conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {col_type}'))
                     log.info("Columna añadida: %s.%s", table.name, col.name)
+
+
+def _migrate_caregivers(bind) -> None:
+    """Antes había un único cuidador por paciente (persons.caregiver_id). Lo pasamos a care_links."""
+    with bind.begin() as conn:
+        rows = conn.execute(text("SELECT id, caregiver_id FROM persons WHERE caregiver_id IS NOT NULL")).all()
+        for patient_id, caregiver_id in rows:
+            exists = conn.execute(text("SELECT 1 FROM care_links WHERE patient_id = :p AND caregiver_id = :c"),
+                                  {"p": patient_id, "c": caregiver_id}).first()
+            if not exists:
+                conn.execute(text("INSERT INTO care_links (patient_id, caregiver_id, created_at) VALUES (:p, :c, :t)"),
+                             {"p": patient_id, "c": caregiver_id, "t": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(sep=" ")})
+            conn.execute(text("UPDATE persons SET caregiver_id = NULL WHERE id = :p"), {"p": patient_id})
+        if rows:
+            log.info("Migrados %s vínculos de cuidador a care_links", len(rows))
 
 
 def _lock_public_api(bind) -> None:
