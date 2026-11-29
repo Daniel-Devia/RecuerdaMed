@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RecuerdaMed · Admin</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/static/icons/icon-192.png">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/admin.css">
+</head>
+<body class="admin">
+  <header class="topbar">
+    <div class="brand"><img src="/static/icons/icon-192.png" alt="" width="32" height="32"> RecuerdaMed · Admin</div>
+    <button id="btn-logout" class="btn small ghost" hidden>Salir</button>
+  </header>
+
+  <main>
+    <!-- Acceso -->
+    <section id="v-login" hidden>
+      <h1>Panel de administración</h1>
+      <form id="f-login" class="card">
+        <label for="l-key">Clave de administrador</label>
+        <input id="l-key" type="password" required autocomplete="current-password">
+        <p class="fine">Está en <code>data/admin.key</code> del servidor (o en la variable <code>ADMIN_KEY</code>).</p>
+        <button class="btn primary" type="submit">Entrar</button>
+      </form>
+    </section>
+
+    <!-- Lista -->
+    <section id="v-list" hidden>
+      <div class="row-between">
+        <h1>Usuarios</h1>
+        <button id="btn-new" class="btn primary">+ Nuevo usuario</button>
+      </div>
+      <div id="sys" class="banner" hidden></div>
+      <div class="stats">
+        <div class="stat"><span id="s-total">–</span><small>usuarios</small></div>
+        <div class="stat"><span id="s-push">–</span><small>con avisos activos</small></div>
+        <div class="stat"><span id="s-adh">–</span><small>tomas confirmadas (7 días)</small></div>
+      </div>
+
+      <form id="f-new" class="card" hidden>
+        <h2>Nuevo usuario</h2>
+        <label for="n-name">Nombre</label>
+        <input id="n-name" required maxlength="120" placeholder="Ej.: Rosa Pérez">
+        <label for="n-cg">Cuidador <span class="muted">(opcional)</span></label>
+        <select id="n-cg"></select>
+        <div class="row">
+          <button class="btn primary" type="submit">Crear y generar enlace</button>
+          <button class="btn ghost" type="button" id="btn-new-cancel">Cancelar</button>
+        </div>
+      </form>
+
+      <div id="access-box" class="card notice" hidden>
+        <h2>🔗 Enlace de acceso para <span id="ab-name"></span></h2>
+        <p>Envíaselo a la persona. Al abrirlo en su teléfono entra directamente a su cuenta, sin contraseña.
+          <strong>Es como una llave:</strong> no lo publiques. Solo se muestra esta vez.</p>
+        <input id="ab-url" readonly>
+        <div class="row">
+          <button id="ab-copy" class="btn primary">Copiar</button>
+          <a id="ab-wa" class="btn ghost" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+          <button id="ab-close" class="btn link">Cerrar</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="users">
+          <thead>
+            <tr><th>Nombre</th><th>Medicamentos</th><th>Avisos</th><th>Cuidador</th><th>Seguro (calendario)</th><th>Tomas 7 días</th><th></th></tr>
+          </thead>
+          <tbody id="t-users"></tbody>
+        </table>
+      </div>
+      <p id="empty" class="empty" hidden>Aún no hay usuarios. Crea el primero con <strong>+ Nuevo usuario</strong>.</p>
+    </section>
+
+    <!-- Ficha -->
+    <section id="v-user" hidden>
+      <button id="btn-back" class="btn link">← Volver a usuarios</button>
+      <h1 id="u-name"></h1>
+      <p id="u-meta" class="muted"></p>
+
+      <div class="grid2">
+        <div class="card">
+          <h2>Cuenta</h2>
+          <label for="u-cg">Cuidador</label>
+          <select id="u-cg"></select>
+          <label class="check"><input type="checkbox" id="u-paused"><span>Recordatorios en pausa</span></label>
+          <div class="row">
+            <button id="u-save" class="btn primary">Guardar</button>
+            <button id="u-access" class="btn ghost">Nuevo enlace de acceso</button>
+          </div>
+          <p class="fine">Un enlace nuevo cierra la sesión en el teléfono anterior (útil si lo perdió).</p>
+        </div>
+
+        <div class="card">
+          <h2>Agregar medicamento</h2>
+          <form id="f-med">
+            <label for="m-name">Nombre y dosis</label>
+            <input id="m-name" required maxlength="200" placeholder="Ej.: Losartán 50 mg">
+            <label for="m-notes">Indicaciones <span class="muted">(opcional)</span></label>
+            <input id="m-notes" maxlength="300" placeholder="Ej.: con el desayuno">
+            <label for="m-times">Horas (24 h, separadas por coma)</label>
+            <input id="m-times" required placeholder="08:00, 20:00" pattern="^\s*([01]\d|2[0-3]):[0-5]\d(\s*,\s*([01]\d|2[0-3]):[0-5]\d)*\s*$">
+            <label for="m-days">Duración</label>
+            <select id="m-days">
+              <option value="">Sin fecha de fin</option>
+              <option value="5">5 días</option><option value="7">7 días</option><option value="10">10 días</option>
+              <option value="14">14 días</option><option value="30">30 días</option><option value="90">3 meses</option>
+            </select>
+            <div class="row"><button class="btn primary" type="submit">Agregar</button></div>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Medicamentos activos</h2>
+        <ul id="u-meds" class="list plain"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Tomas (últimos 7 días y próximas 24 h)</h2>
+        <div class="table-wrap">
+          <table class="doses"><thead><tr><th>Día</th><th>Hora</th><th>Medicamento</th><th>Estado</th></tr></thead>
+            <tbody id="u-doses"></tbody></table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Zona de peligro</h2>
+        <button id="u-delete" class="btn danger">Borrar usuario y todos sus datos</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/static/admin.js" defer></script>
+</body>
+</html>

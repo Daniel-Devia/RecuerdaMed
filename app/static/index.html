@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>RecuerdaMed</title>
+  <meta name="description" content="Recordatorios para tomar tus medicamentos">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="RecuerdaMed">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="/static/icons/icon-192.png" alt="" width="32" height="32"> RecuerdaMed</div>
+    <div id="viewing" class="viewing" hidden></div>
+  </header>
+
+  <main id="app">
+    <!-- Bienvenida / registro -->
+    <section id="view-welcome" class="view" hidden>
+      <h1>Nunca olvides tu medicamento</h1>
+      <p class="lead">Te avisamos en el celular a la hora de cada toma. Si no confirmas, te lo recordamos y, si quieres, avisamos a un familiar.</p>
+      <p id="invite-banner" class="banner" hidden>👥 Te invitaron a ser <strong>cuidador</strong>. Crea tu cuenta para recibir sus alertas.</p>
+      <form id="form-welcome" class="card">
+        <label for="w-name">¿Cómo te llamas?</label>
+        <input id="w-name" name="name" required maxlength="120" autocomplete="given-name" placeholder="Ej.: Rosa">
+        <button class="btn primary big" type="submit">Empezar</button>
+        <p class="fine">Al continuar, aceptas que guardemos tus medicamentos para enviarte recordatorios. Puedes borrarlos cuando quieras desde Ajustes. RecuerdaMed no reemplaza a tu médico.</p>
+      </form>
+    </section>
+
+    <!-- Activar notificaciones -->
+    <section id="notif-card" class="card notice" hidden>
+      <h2>🔔 Activa los avisos</h2>
+      <p id="notif-text">Para recordarte tus tomas necesitamos permiso para enviarte notificaciones.</p>
+      <button id="btn-notif" class="btn primary">Activar avisos</button>
+    </section>
+
+    <!-- Hoy -->
+    <section id="view-hoy" class="view" hidden>
+      <h1 id="hoy-title">Hoy</h1>
+      <p id="hoy-date" class="muted"></p>
+      <p id="wake-pill" class="pill-inline" hidden>🔆 Pantalla encendida · modo alarma</p>
+      <div id="guard-banner" class="banner" hidden>
+        <p>🛡️ ¿Los avisos te llegan siempre? Revisa 2 minutos los ajustes de tu teléfono.</p>
+        <button class="btn small primary" data-go="ajustes">Asegurar mis avisos</button>
+      </div>
+      <div id="cal-banner" class="banner warn" hidden>
+        <p id="cal-banner-text"></p>
+        <button id="cal-banner-btn" class="btn primary small">Agregar al calendario</button>
+      </div>
+      <ul id="dose-list" class="list"></ul>
+      <div id="hoy-empty" class="empty" hidden>
+        <p>No hay tomas programadas para hoy.</p>
+        <button class="btn primary" data-go="meds">Agregar medicamento</button>
+      </div>
+    </section>
+
+    <!-- Medicamentos -->
+    <section id="view-meds" class="view" hidden>
+      <div class="row-between">
+        <h1>Medicamentos</h1>
+        <button id="btn-add" class="btn primary">+ Agregar</button>
+      </div>
+      <form id="form-med" class="card" hidden>
+        <h2>Nuevo medicamento</h2>
+        <label for="m-name">Nombre y dosis</label>
+        <input id="m-name" required maxlength="200" placeholder="Ej.: Losartán 50 mg">
+        <label for="m-notes">Indicaciones <span class="muted">(opcional)</span></label>
+        <input id="m-notes" maxlength="300" placeholder="Ej.: con el desayuno">
+        <fieldset>
+          <legend>¿Con qué frecuencia?</legend>
+          <div class="chips" id="presets">
+            <button type="button" class="chip" data-times="08:00">1 vez al día</button>
+            <button type="button" class="chip" data-times="08:00,20:00">2 veces</button>
+            <button type="button" class="chip" data-times="07:00,13:00,19:00">3 veces</button>
+            <button type="button" class="chip" data-times="06:00,14:00,22:00">Cada 8 h</button>
+            <button type="button" class="chip" data-times="06:00,12:00,18:00,00:00">Cada 6 h</button>
+          </div>
+        </fieldset>
+        <label>Horas de cada toma</label>
+        <div id="times" class="times"></div>
+        <button type="button" id="btn-time" class="btn ghost">+ Añadir hora</button>
+        <label for="m-days">¿Por cuánto tiempo?</label>
+        <select id="m-days">
+          <option value="">Sin fecha de fin</option>
+          <option value="3">3 días</option>
+          <option value="5">5 días</option>
+          <option value="7">7 días</option>
+          <option value="10">10 días</option>
+          <option value="14">14 días</option>
+          <option value="30">30 días</option>
+          <option value="90">3 meses</option>
+        </select>
+        <div class="row">
+          <button class="btn primary" type="submit">Guardar</button>
+          <button class="btn ghost" type="button" id="btn-cancel">Cancelar</button>
+        </div>
+      </form>
+      <div id="cal-card" class="card cal" hidden>
+        <h2>📅 Alarma en el calendario del teléfono</h2>
+        <p class="muted">Una segunda alerta que suena aunque no haya internet o la app esté cerrada.</p>
+        <p id="cal-ok" class="banner ok" hidden>🛟 Seguro activo: tu calendario está al día.</p>
+        <p id="cal-stale" class="banner warn" hidden>⚠️ Cambiaste tus medicamentos. Borra los eventos «💊» antiguos de tu calendario y vuelve a agregarlos.</p>
+        <button id="btn-cal" class="btn primary">Agregar a mi calendario</button>
+        <details>
+          <summary>¿Cómo se hace en mi teléfono?</summary>
+          <p><strong>iPhone:</strong> toca el botón, luego <em>Añadir todo</em> y elige el calendario.
+            Revisa en <em>Ajustes → Calendario</em> que las alertas estén activadas.</p>
+          <p><strong>Android:</strong> se descargará el archivo <em>recuerdamed.ics</em>. Ábrelo desde las notificaciones o
+            desde <em>Descargas</em> con tu app de Calendario. Si usas Google Calendar y no lo abre, impórtalo en
+            calendar.google.com → <em>Configuración → Importar</em>.</p>
+          <p><strong>Si cambias un horario o quitas un medicamento</strong>, borra los eventos antiguos del calendario y
+            vuelve a pulsar el botón.</p>
+        </details>
+      </div>
+      <ul id="med-list" class="list"></ul>
+      <p id="meds-empty" class="empty" hidden>Aún no hay medicamentos. Pulsa <strong>+ Agregar</strong>.</p>
+    </section>
+
+    <!-- Cuidador -->
+    <section id="view-cuidar" class="view" hidden>
+      <h1>Cuidador</h1>
+      <div class="card">
+        <h2>Tu cuidador</h2>
+        <p id="cg-status" class="muted"></p>
+        <p class="muted">Recibe una alerta si no confirmas una toma después de los recordatorios.</p>
+        <button id="btn-invite" class="btn primary">Invitar a un familiar</button>
+        <div id="invite-box" hidden>
+          <p>Envíale este enlace. Al abrirlo, quedará como tu cuidador:</p>
+          <input id="invite-url" readonly>
+          <div class="row">
+            <button id="btn-share" class="btn primary">Compartir</button>
+            <a id="btn-wa" class="btn ghost" target="_blank" rel="noopener">Por WhatsApp</a>
+          </div>
+        </div>
+        <button id="btn-remove-cg" class="btn ghost danger" hidden>Quitar cuidador</button>
+      </div>
+      <div class="card">
+        <h2>Personas que cuidas</h2>
+        <ul id="patient-list" class="list plain"></ul>
+        <p id="patients-empty" class="muted">Nadie todavía. Cuando un familiar te envíe su enlace de invitación, aparecerá aquí.</p>
+      </div>
+    </section>
+
+    <!-- Ajustes -->
+    <section id="view-ajustes" class="view" hidden>
+      <h1>Ajustes</h1>
+      <div class="card guard">
+        <h2>🛡️ Asegura tus avisos</h2>
+        <p class="muted">El teléfono puede silenciar o retrasar los avisos para ahorrar batería. Revisa estos ajustes una vez y marca cada paso.</p>
+        <ul id="guard-steps" class="dd-list"></ul>
+        <p id="guard-progress" class="muted"></p>
+        <button id="btn-test-2" class="btn ghost">🔔 Enviar aviso de prueba</button>
+      </div>
+      <div class="card" id="wake-card">
+        <h2>🔆 Modo alarma: pantalla encendida</h2>
+        <p class="muted">Mientras RecuerdaMed esté abierta, la pantalla no se apaga y la alarma siempre puede sonar.
+          Ideal para un celular o tablet en la mesa de noche, <strong>conectado al cargador</strong>.</p>
+        <label class="check">
+          <input type="checkbox" id="s-wake">
+          <span>Mantener la pantalla encendida con la app abierta</span>
+        </label>
+        <p id="wake-status" class="fine"></p>
+      </div>
+      <form id="form-settings" class="card">
+        <label for="s-name">Tu nombre</label>
+        <input id="s-name" maxlength="120" required>
+        <label class="check">
+          <input type="checkbox" id="s-paused">
+          <span>Pausar todos mis recordatorios</span>
+        </label>
+        <button class="btn primary" type="submit">Guardar</button>
+      </form>
+      <div class="card">
+        <h2>Avisos</h2>
+        <p id="s-devices" class="muted"></p>
+        <div class="row">
+          <button id="btn-test" class="btn ghost">Enviar aviso de prueba</button>
+          <button id="btn-resub" class="btn ghost">Activar en este dispositivo</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Sonido y vibración</h2>
+        <p class="muted">Suenan con la app abierta, en bucle, hasta que confirmes la toma. Con la app cerrada, el teléfono usa su sonido de notificación.</p>
+        <label for="s-sound">Tono</label>
+        <select id="s-sound">
+          <option value="campanitas">Campanitas</option>
+          <option value="marimba">Marimba</option>
+          <option value="suave">Suave</option>
+          <option value="off">Sin sonido</option>
+        </select>
+        <label class="check" id="s-vibrate-row">
+          <input type="checkbox" id="s-vibrate">
+          <span>Vibrar</span>
+        </label>
+        <button id="btn-sound-test" class="btn ghost">🔊 Probar</button>
+      </div>
+      <div class="card">
+        <h2>Tus datos</h2>
+        <p class="muted">Se borrarán tus medicamentos, horarios e historial. No se puede deshacer.</p>
+        <button id="btn-delete" class="btn danger">Borrar mis datos</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Confirmación de una toma (al tocar la notificación) -->
+  <dialog id="dose-dialog">
+    <div class="dialog-body">
+      <p class="muted" id="dd-time"></p>
+      <h2 id="dd-title"></h2>
+      <p id="dd-help" class="muted"></p>
+      <ul id="dd-list" class="dd-list"></ul>
+      <div id="dd-notice-actions">
+        <button id="dd-took" class="btn primary big">✅ Ya la tomé</button>
+        <button id="dd-later" class="btn ghost big">👍 Voy a tomarla</button>
+      </div>
+      <div id="dd-confirm-actions">
+        <button id="dd-confirm" class="btn primary big">✅ Confirmar que la tomé</button>
+        <button id="dd-snooze" class="btn ghost big">⏰ Recuérdame en 10 min</button>
+      </div>
+      <p id="dd-sound-hint" class="fine" hidden>🔊 Toca la pantalla para activar el sonido.</p>
+    </div>
+  </dialog>
+
+  <!-- Seguro: actualizar el calendario tras un cambio -->
+  <dialog id="cal-dialog">
+    <form method="dialog" class="dialog-body">
+      <h2>🛟 Actualiza tu seguro</h2>
+      <p>Cambiaste tus medicamentos. Actualiza el calendario del teléfono para que siga sonando aunque no haya internet.</p>
+      <p class="fine">Si ya los tenías en el calendario, borra antes los eventos «💊» antiguos para no duplicarlos.</p>
+      <button class="btn primary big" value="update">📅 Actualizar calendario</button>
+      <button class="btn link" value="later">Más tarde</button>
+    </form>
+  </dialog>
+
+  <nav id="tabs" class="tabs" hidden>
+    <button data-go="hoy" class="tab"><span aria-hidden="true">📅</span>Hoy</button>
+    <button data-go="meds" class="tab"><span aria-hidden="true">💊</span>Medicinas</button>
+    <button data-go="cuidar" class="tab"><span aria-hidden="true">👥</span>Cuidador</button>
+    <button data-go="ajustes" class="tab"><span aria-hidden="true">⚙️</span>Ajustes</button>
+  </nav>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/static/alarm.js" defer></script>
+  <script src="/static/guard.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+*.db
+*.pyc
+.DS_Store
+.env
+.env.produccion
+.pytest_cache/
+.tools/
+.venv/
+__pycache__/
+data/
+muestras/

@@ -1,0 +1,8 @@
+.venv
+data
+.tools
+tests
+_version_whatsapp
+.env
+.env.produccion
+*.db
